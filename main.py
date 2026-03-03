@@ -8,6 +8,7 @@ from google.genai import types
 def main():
     parser = argparse.ArgumentParser(description="Chatbot")
     parser.add_argument("user_prompt", type=str, help="User prompt")
+    parser.add_argument("--verbose", action="store_true", help="Enable verbose output")
     args = parser.parse_args()
 
     load_dotenv()
@@ -17,21 +18,28 @@ def main():
 
     client = genai.Client(api_key=api_key)
     messages = [types.Content(role="user", parts=[types.Part(text=args.user_prompt)])]
-    generate_content(client, messages)
+    response = generate_content(client, messages)
+
+    if not response.usage_metadata:
+        raise RuntimeError("No usage metadata")
+    
+    if args.verbose == True:
+        print(f"User prompt: {args.user_prompt}")
+        print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
+        print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
+    
+    print("Response:")
+    print(response.text)
+
+
 
 def generate_content(client, messages):
     response = client.models.generate_content(
         model = 'gemini-2.5-flash', 
         contents = messages,
         )
+    return response
     
-    if not response.usage_metadata:
-        raise RuntimeError("No usage metadata")
-    
-    print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
-    print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
-    print("Respone:")
-    print(response.text)
 
 
 

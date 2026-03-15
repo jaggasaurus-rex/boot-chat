@@ -5,6 +5,8 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
+from prompts import system_prompt
+
 def main():
     parser = argparse.ArgumentParser(description="Chatbot")
     parser.add_argument("user_prompt", type=str, help="User prompt")
@@ -35,8 +37,9 @@ def main():
 
 def generate_content(client, messages):
     response = client.models.generate_content(
-        model = 'gemini-2.5-flash', 
-        contents = messages,
+        model='gemini-2.5-flash', 
+        contents=messages,
+        config=types.GenerateContentConfig(system_instruction=system_prompt),
         )
     return response
     

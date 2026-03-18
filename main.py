@@ -7,6 +7,7 @@ from google.genai import types
 
 from prompts import system_prompt
 from functions.call_function import available_functions, call_function
+from functions.generate_content import generate_content
 
 def main():
     parser = argparse.ArgumentParser(description="Chatbot")
@@ -21,46 +22,41 @@ def main():
 
     client = genai.Client(api_key=api_key)
     messages = [types.Content(role="user", parts=[types.Part(text=args.user_prompt)])]
-    if args.verbose == True:
+    if args.verbose:
         print(f"User prompt: {args.user_prompt}\n")
 
-    generate_content(client, messages, args.verbose)
+    for _ in range(20):
+        response = generate_content(client, messages, args.verbose)
+        
+        if response.candidates:
+            for i in response.candidates:
+                if i.content:
+                    messages.append(i.content)
 
-def generate_content(client, messages, verbose):
-    response = client.models.generate_content(
-        model='gemini-2.5-flash', 
-        contents=messages,
-        config=types.GenerateContentConfig(tools=[available_functions], system_instruction=system_prompt),
-        )
-    
-    if not response.usage_metadata:
-        raise RuntimeError("No usage metadata")
-    
-    if verbose:
-        print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
-        print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
+        if not response.function_calls:
+            print("Final Response:")
+            print(response.text)
+            return
 
-    if not response.function_calls:
-        print("Response:")
-        print(response.text)
-        return
-    
-    function_call_results = []
-    
-    for function in response.function_calls:
-        result = call_function(function, verbose)
-        if (
-            not result.parts
-            or not result.parts[0].function_response
-            or not result.parts[0].function_response.response
-        ):
-            raise RuntimeError(f"Empty function response for {function.name}")
-        if verbose:
-            print(f"-> {result.parts[0].function_response.response}")
-        function_call_results.append(result.parts[0])
-    
+        function_call_results = []
+        
+        for function in response.function_calls:
+            result = call_function(function, args.verbose)
+            if (
+                not result.parts
+                or not result.parts[0].function_response
+                or not result.parts[0].function_response.response
+            ):
+                raise RuntimeError(f"Empty function response for {function.name}")
+            
+            if args.verbose:
+                print(f"-> {result.parts[0].function_response.response}")
+            function_call_results.append(result.parts[0])
 
+        messages.append(types.Content(role="user", parts=function_call_results))
 
+    print("Agent failed to complete within the maximum number of iterations.")
+    raise SystemExit(1)
 
 if __name__ == "__main__":
     main()
